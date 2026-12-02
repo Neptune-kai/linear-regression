@@ -1,0 +1,35 @@
+{
+  "cash": 84212.15451049805,
+  "positions": {
+    "TSLA": {
+      "qty": 37,
+      "avg_price": 426.69852674329604
+    }
+  },
+  "orders": [
+    {
+      "id": "LOCAL-4AAFD9F69A",
+      "time_utc": "2026-12-02T19:54:03.065698+00:00",
+      "side": "BUY",
+      "symbol": "TSLA",
+      "qty": 35,
+      "price": 426.67
+    },
+    {
+      "id": "LOCAL-371F6B4C9D",
+      "time_utc": "2026-12-02T19:58:14.113082+00:00",
+      "side": "BUY",
+      "symbol": "TSLA",
+      "qty": 1,
+      "price": 427.17
+    },
+    {
+      "id": "LOCAL-B3111FE661",
+      "time_utc": "2026-12-02T20:00:07.620246+00:00",
+      "side": "BUY",
+      "symbol": "TSLA",
+      "qty": 1,
+      "price": 427.06
+    }
+  ]
+}
