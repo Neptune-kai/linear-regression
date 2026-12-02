@@ -11,6 +11,11 @@ on:
         required: false
         default: 'false'
 
+# Prevents two workflow runs from pushing to main at the same time
+concurrency:
+  group: trading-bot-main
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -51,9 +56,14 @@ jobs:
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add -f tsla_trained_multi_model.joblib 2>/dev/null || true
-          if ! git diff --staged --quiet; then
-            git commit -m "Update TSLA-trained multi-symbol linear model"
-            git pull --rebase origin main
-            git push origin main
+          if [ -f tsla_trained_multi_model.joblib ]; then
+            cp tsla_trained_multi_model.joblib /tmp/tsla_trained_multi_model.joblib
+            git fetch origin main
+            git reset --hard origin/main
+            cp /tmp/tsla_trained_multi_model.joblib tsla_trained_multi_model.joblib
+            git add -f tsla_trained_multi_model.joblib
+            if ! git diff --staged --quiet; then
+              git commit -m "Update TSLA-trained multi-symbol linear model"
+              git push origin main
+            fi
           fi
