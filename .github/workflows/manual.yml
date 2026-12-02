@@ -2,8 +2,8 @@ name: Run TSLA-Trained Multi-Symbol Bot
 
 on:
   schedule:
-    # Runs every 30 minutes during US market hours (14:00 - 20:59 UTC, Mon-Fri)
-    - cron: '*/30 14-20 * * 1-5'
+    # Runs at 9:30 AM, 11:30 AM, 1:30 PM, and 3:30 PM ET (every 2 hours during US market hours, Mon-Fri)
+    - cron: '30 14,16,18,20 * * 1-5'
   workflow_dispatch:
     inputs:
       force_retrain:
