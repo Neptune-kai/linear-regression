@@ -1,5 +1,6 @@
 import os
 import sys
+import csv
 import joblib
 import warnings
 import numpy as np
@@ -37,10 +38,11 @@ if not API_KEY or not SECRET_KEY:
 trading_client = TradingClient(API_KEY, SECRET_KEY, paper=IS_PAPER)
 data_client = StockHistoricalDataClient(API_KEY, SECRET_KEY)
 
-# Train exclusively on TSLA's historical pattern, then trade across the watchlist
 TRAIN_SYMBOL = "TSLA"
 TRADE_SYMBOLS = ["TSLA", "NVDA", "AAPL", "MSFT", "AMD", "META", "AMZN", "GOOGL", "PLTR", "COIN"]
 MODEL_PATH = SCRIPT_DIR / "tsla_trained_multi_model.joblib"
+TRADE_LOG_CSV = SCRIPT_DIR / "trade_history.csv"
+TRADE_SUMMARY_MD = SCRIPT_DIR / "trade_summary.md"
 
 TRAIN_START = datetime(2025, 1, 2, 14, 0, tzinfo=timezone.utc)
 TRAIN_END = datetime(2026, 1, 31, 0, 55, tzinfo=timezone.utc)
@@ -104,7 +106,6 @@ def _build_session_features(day_df):
         index=day_df.index,
     )
 
-    # Intraday forward 6-bar (30-minute) return (does not cross into next trading day)
     y = (c.shift(-6) - c) / (c + 1e-9)
     return X, y
 
@@ -162,14 +163,108 @@ def train_from_tsla():
     return bundle
 
 
+def write_trade_reports(run_ts, account, events, held_positions, forecasts):
+    """Appends executed trades to trade_history.csv and writes a full Markdown summary to trade_summary.md."""
+    file_exists = TRADE_LOG_CSV.exists()
+    with open(TRADE_LOG_CSV, "a", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        if not file_exists:
+            writer.writerow([
+                "timestamp_utc", "action", "symbol", "qty", "price",
+                "forecast_pct", "momentum_15m_pct", "pnl_pct", "reason", "order_id"
+            ])
+        for ev in events:
+            writer.writerow([
+                run_ts,
+                ev["action"],
+                ev["symbol"],
+                ev["qty"],
+                f"{ev['price']:.2f}",
+                f"{ev['forecast_pct']:+.3f}",
+                f"{ev['momentum_pct']:+.3f}",
+                f"{ev['pnl_pct']:+.2f}" if ev["pnl_pct"] is not None else "",
+                ev["reason"],
+                ev["order_id"],
+            ])
+
+    equity = float(account.equity)
+    buying_power = float(account.buying_power)
+    cash = float(account.cash)
+
+    lines = [
+        "# Post-Trade Execution Summary",
+        f"- **Run Time (UTC):** `{run_ts}`",
+        f"- **Account Mode:** `{'PAPER' if IS_PAPER else 'LIVE'}` (`#{account.account_number}`)",
+        f"- **Portfolio Equity:** `${equity:,.2f}` | **Cash:** `${cash:,.2f}` | **Buying Power:** `${buying_power:,.2f}`",
+        "",
+        "## 1. Actions Taken This Run",
+    ]
+
+    if events:
+        lines.append("| Action | Symbol | Qty | Price | 30m Forecast | 15m Mom | Realized P&L | Reason / Order ID |")
+        lines.append("| :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- |")
+        for ev in events:
+            pnl_str = f"{ev['pnl_pct']:+.2f}%" if ev["pnl_pct"] is not None else "—"
+            lines.append(
+                f"| **{ev['action']}** | {ev['symbol']} | {ev['qty']} | ${ev['price']:.2f} | "
+                f"{ev['forecast_pct']:+.3f}% | {ev['momentum_pct']:+.3f}% | {pnl_str} | "
+                f"{ev['reason']} (`{ev['order_id']}`) |"
+            )
+    else:
+        lines.append("_No trades were placed or closed on this run (no symbols met entry or exit thresholds)._")
+
+    lines.extend([
+        "",
+        "## 2. Current Open Positions After Run",
+    ])
+
+    if held_positions:
+        lines.append("| Symbol | Qty | Avg Entry | Current Price | Market Value | Unrealized P&L |")
+        lines.append("| :--- | ---: | ---: | ---: | ---: | ---: |")
+        for p in held_positions:
+            lines.append(
+                f"| {p.symbol} | {p.qty} | ${float(p.avg_entry_price):.2f} | "
+                f"${float(p.current_price):.2f} | ${float(p.market_value):,.2f} | "
+                f"${float(p.unrealized_pl):+,.2f} ({float(p.unrealized_plpc)*100:+.2f}%) |"
+            )
+    else:
+        lines.append("_No open positions currently held._")
+
+    lines.extend([
+        "",
+        "## 3. Watchlist Model Rankings",
+        "| Rank | Symbol | Price | 30-Min Forecast | 15-Min Momentum |",
+        "| ---: | :--- | ---: | ---: | ---: |",
+    ])
+    for idx, f in enumerate(forecasts, start=1):
+        lines.append(
+            f"| {idx} | {f['symbol']} | ${f['price']:.2f} | "
+            f"{f['pred_return']*100:+.3f}% | {f['momentum_15m']*100:+.3f}% |"
+        )
+
+    summary_text = "\n".join(lines) + "\n"
+    TRADE_SUMMARY_MD.write_text(summary_text, encoding="utf-8")
+
+    # Also write to GitHub Actions Step Summary when running in CI
+    gh_summary = os.getenv("GITHUB_STEP_SUMMARY")
+    if gh_summary:
+        with open(gh_summary, "a", encoding="utf-8") as f:
+            f.write(summary_text)
+
+    print("\n" + "=" * 64)
+    print(summary_text.strip())
+    print("=" * 64)
+    print(f"Saved summary report to '{TRADE_SUMMARY_MD.name}' and trade log to '{TRADE_LOG_CSV.name}'.")
+
+
 def run_multi_symbol_bot(bundle):
+    run_ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     account = trading_client.get_account()
     equity = float(account.equity)
     buying_power = float(account.buying_power)
     print(f"\nConnected to Alpaca ({'PAPER' if IS_PAPER else 'LIVE'} mode) | Account #{account.account_number}")
     print(f"Equity: ${equity:,.2f} | Buying Power: ${buying_power:,.2f} | Model OOS Corr: {bundle['oos_corr']:+.4f}")
 
-    # Fetch recent 5-minute bars for all symbols in the watchlist
     now = datetime.now(timezone.utc)
     recent_df = fetch_bars(TRADE_SYMBOLS, now - timedelta(days=5), now)
     if recent_df.empty:
@@ -201,67 +296,69 @@ def run_multi_symbol_bot(bundle):
         )
 
     forecasts.sort(key=lambda item: item["pred_return"], reverse=True)
-
-    print(f"\n--- WATCHLIST FORECASTS (LEARNED FROM {bundle['train_symbol']}) ---")
-    for f in forecasts:
-        print(
-            f"  {f['symbol']:6s} | Price: ${f['price']:8.2f} | "
-            f"30-Min Forecast: {f['pred_return']*100:+6.3f}% | "
-            f"15-Min Mom: {f['momentum_15m']*100:+6.3f}%"
-        )
+    pred_map = {f["symbol"]: f for f in forecasts}
+    trade_events = []
 
     if not trading_client.get_clock().is_open:
         print("\nUS stock market is currently closed (open 9:30 AM - 4:00 PM ET / 8:30 AM - 3:00 PM CT, Mon-Fri).")
+        write_trade_reports(run_ts, account, trade_events, trading_client.get_all_positions(), forecasts)
         return
 
-    buy_threshold = 0.0008       # +0.08% minimum expected 30-min return to clear spread/slippage
-    sell_threshold = -0.0006     # -0.06% forecast exit trigger
-    take_profit_pct = 2.5        # +2.5% take-profit
-    stop_loss_pct = -1.5         # -1.5% stop-loss
+    buy_threshold = 0.0008
+    sell_threshold = -0.0006
+    take_profit_pct = 2.5
+    stop_loss_pct = -1.5
     max_positions = 6
     max_new_orders_per_run = 3
-    pred_map = {f["symbol"]: f for f in forecasts}
 
-    # Block any symbol that currently has an open/pending order to avoid duplicates & wash trades
     open_orders = trading_client.get_orders(GetOrdersRequest(status=QueryOrderStatus.OPEN))
     blocked_symbols = {order.symbol for order in open_orders}
-    if blocked_symbols:
-        print(f"Skipping symbols with open orders: {', '.join(sorted(blocked_symbols))}")
 
     # 1. Manage existing filled positions
     active_positions = 0
     for pos in trading_client.get_all_positions():
         sym = pos.symbol
         pl_pct = float(pos.unrealized_plpc) * 100
+        curr_price = float(pos.current_price)
         info = pred_map.get(sym)
+        f_pct = info["pred_return"] * 100 if info else 0.0
+        m_pct = info["momentum_15m"] * 100 if info else 0.0
 
-        # Always keep currently held or just-closed symbols blocked for the rest of this run
         blocked_symbols.add(sym)
 
-        # Skip closing if an order is already open for this symbol
         if any(o.symbol == sym for o in open_orders):
             active_positions += 1
-            print(f"Pending order active for {sym} ({pl_pct:+.2f}% unrealized P&L)")
             continue
 
         try:
+            exit_reason = None
             if pl_pct >= take_profit_pct:
-                trading_client.close_position(sym)
-                print(f"ALPACA TAKE-PROFIT: Sold {pos.qty} {sym} (+{pl_pct:.2f}%)")
+                exit_reason = f"Take-Profit hit (>= +{take_profit_pct}%)"
             elif pl_pct <= stop_loss_pct:
-                trading_client.close_position(sym)
-                print(f"ALPACA STOP-LOSS: Sold {pos.qty} {sym} ({pl_pct:.2f}%)")
+                exit_reason = f"Stop-Loss hit (<= {stop_loss_pct}%)"
             elif info and info["pred_return"] < sell_threshold:
-                trading_client.close_position(sym)
-                print(f"ALPACA SELL SIGNAL: Sold {pos.qty} {sym} (Forecast {info['pred_return']*100:+.3f}%)")
+                exit_reason = f"Bearish 30m forecast ({f_pct:+.3f}%)"
+
+            if exit_reason:
+                closed_order = trading_client.close_position(sym)
+                trade_events.append({
+                    "action": "SELL",
+                    "symbol": sym,
+                    "qty": pos.qty,
+                    "price": curr_price,
+                    "forecast_pct": f_pct,
+                    "momentum_pct": m_pct,
+                    "pnl_pct": pl_pct,
+                    "reason": exit_reason,
+                    "order_id": str(closed_order.id),
+                })
             else:
                 active_positions += 1
-                print(f"Holding {pos.qty} {sym} ({pl_pct:+.2f}% unrealized P&L)")
         except APIError as e:
             active_positions += 1
             print(f"ALPACA CLOSE ERROR ({sym}): {e}")
 
-    # 2. Buy top-ranked symbols that meet bullish criteria and aren't blocked
+    # 2. Buy top-ranked symbols that meet bullish criteria
     orders_placed = 0
     for f in forecasts:
         if active_positions >= max_positions or orders_placed >= max_new_orders_per_run:
@@ -271,8 +368,7 @@ def run_multi_symbol_bot(bundle):
         if sym in blocked_symbols:
             continue
 
-        is_bullish = f["pred_return"] >= buy_threshold and f["momentum_15m"] > 0
-        if not is_bullish:
+        if not (f["pred_return"] >= buy_threshold and f["momentum_15m"] > 0):
             continue
 
         buying_power = float(trading_client.get_account().buying_power)
@@ -292,15 +388,24 @@ def run_multi_symbol_bot(bundle):
                 blocked_symbols.add(sym)
                 active_positions += 1
                 orders_placed += 1
-                print(
-                    f"ALPACA BUY EXECUTED: {qty} share(s) of {sym} @ ${f['price']:.2f} | "
-                    f"Forecast: {f['pred_return']*100:+.3f}% | Order ID: {sub.id}"
-                )
+                trade_events.append({
+                    "action": "BUY",
+                    "symbol": sym,
+                    "qty": qty,
+                    "price": f["price"],
+                    "forecast_pct": f["pred_return"] * 100,
+                    "momentum_pct": f["momentum_15m"] * 100,
+                    "pnl_pct": None,
+                    "reason": "Bullish 30m forecast + positive 15m momentum",
+                    "order_id": str(sub.id),
+                })
             except APIError as e:
                 print(f"ALPACA BUY SKIPPED ({sym}): {e}")
 
-    if orders_placed == 0:
-        print("No new buy signals met threshold on this run.")
+    # Refresh account & positions after submitting orders to capture post-trade state
+    updated_account = trading_client.get_account()
+    updated_positions = trading_client.get_all_positions()
+    write_trade_reports(run_ts, updated_account, trade_events, updated_positions, forecasts)
 
 
 if __name__ == "__main__":
