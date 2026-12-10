@@ -2,7 +2,7 @@ name: Run TSLA-Trained Multi-Symbol Bot
 
 on:
   schedule:
-    # Runs at 9:30 AM, 11:30 AM, 1:30 PM, and 3:30 PM ET (every 2 hours during US market hours, Mon-Fri)
+    # Runs every 2 hours during US market hours (9:30 AM, 11:30 AM, 1:30 PM, 3:30 PM ET, Mon-Fri)
     - cron: '30 14,16,18,20 * * 1-5'
   workflow_dispatch:
     inputs:
@@ -10,6 +10,10 @@ on:
         description: 'Retrain Ridge model on TSLA dataset before trading'
         required: false
         default: 'false'
+
+concurrency:
+  group: trading-bot-main
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -24,6 +28,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -47,10 +53,26 @@ jobs:
             python paca.py
           fi
 
-      - name: Save trained model file
+      - name: Save model and trade summary files
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add -f tsla_trained_multi_model.joblib 2>/dev/null || true
-          git diff --staged --quiet || git commit -m "Update TSLA-trained multi-symbol linear model"
-          git push
+          mkdir -p /tmp/bot_artifacts
+          for f in tsla_trained_multi_model.joblib trade_summary.md trade_history.csv; do
+            [ -f "$f" ] && cp "$f" "/tmp/bot_artifacts/$f"
+          done
+
+          git fetch origin main
+          git reset --hard origin/main
+
+          for f in tsla_trained_multi_model.joblib trade_summary.md trade_history.csv; do
+            if [ -f "/tmp/bot_artifacts/$f" ]; then
+              cp "/tmp/bot_artifacts/$f" "$f"
+              git add -f "$f"
+            fi
+          done
+
+          if ! git diff --staged --quiet; then
+            git commit -m "Update trade summary and linear model"
+            git push origin main
+          fi
