@@ -1,0 +1,56 @@
+name: Run TSLA-Trained Multi-Symbol Bot
+
+on:
+  schedule:
+    # Runs at 9:30 AM, 11:30 AM, 1:30 PM, and 3:30 PM ET (every 2 hours during US market hours, Mon-Fri)
+    - cron: '30 14,16,18,20 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      force_retrain:
+        description: 'Retrain Ridge model on TSLA dataset before trading'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install alpaca-py scikit-learn pandas numpy joblib python-dotenv
+
+      - name: Run paca.py
+        env:
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          ALPACA_BASE_URL: ${{ secrets.ALPACA_BASE_URL }}
+        run: |
+          if [ "${{ github.event.inputs.force_retrain }}" = "true" ]; then
+            python paca.py --train
+          else
+            python paca.py
+          fi
+
+      - name: Save trained model file
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add -f tsla_trained_multi_model.joblib 2>/dev/null || true
+          git diff --staged --quiet || git commit -m "Update TSLA-trained multi-symbol linear model"
+          git push
