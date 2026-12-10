@@ -1,6 +1,9 @@
 name: Run TSLA-Trained Multi-Symbol Bot
 
 on:
+name: Run TSLA-Trained Multi-Symbol Bot
+
+on:
   schedule:
     # Runs every 2 hours during US market hours (9:30 AM, 11:30 AM, 1:30 PM, 3:30 PM ET, Mon-Fri)
     - cron: '30 14,16,18,20 * * 1-5'
@@ -11,7 +14,6 @@ on:
         required: false
         default: 'false'
 
-# Queues overlapping runs instead of colliding on main
 concurrency:
   group: trading-bot-main
   cancel-in-progress: false
@@ -52,18 +54,26 @@ jobs:
             python paca.py
           fi
 
-      - name: Save trained model file
+      - name: Save model and trade summary files
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          if [ -f tsla_trained_multi_model.joblib ]; then
-            cp tsla_trained_multi_model.joblib /tmp/tsla_trained_multi_model.joblib
-            git fetch origin main
-            git reset --hard origin/main
-            cp /tmp/tsla_trained_multi_model.joblib tsla_trained_multi_model.joblib
-            git add -f tsla_trained_multi_model.joblib
-            if ! git diff --staged --quiet; then
-              git commit -m "Update TSLA-trained multi-symbol linear model"
-              git push origin main
+          mkdir -p /tmp/bot_artifacts
+          for f in tsla_trained_multi_model.joblib trade_summary.md trade_history.csv; do
+            [ -f "$f" ] && cp "$f" "/tmp/bot_artifacts/$f"
+          done
+
+          git fetch origin ${{ github.ref_name }}
+          git reset --hard origin/${{ github.ref_name }}
+
+          for f in tsla_trained_multi_model.joblib trade_summary.md trade_history.csv; do
+            if [ -f "/tmp/bot_artifacts/$f" ]; then
+              cp "/tmp/bot_artifacts/$f" "$f"
+              git add -f "$f"
             fi
+          done
+
+          if ! git diff --staged --quiet; then
+            git commit -m "Update trade summary and linear model"
+            git push origin ${{ github.ref_name }}
           fi
