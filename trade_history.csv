@@ -1,0 +1,2 @@
+timestamp_utc,action,symbol,qty,price,forecast_pct,momentum_15m_pct,pnl_pct,reason,order_id
+2026-12-10 19:49:55 UTC,SELL,COIN,118,99.99,-0.070,+0.095,+0.41,Bearish 30m forecast (-0.070%),b45646d6-edcd-4c9f-8374-70022892bb2c
