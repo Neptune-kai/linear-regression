@@ -1,9 +1,6 @@
 name: Run TSLA-Trained Multi-Symbol Bot
 
 on:
-name: Run TSLA-Trained Multi-Symbol Bot
-
-on:
   schedule:
     # Runs every 2 hours during US market hours (9:30 AM, 11:30 AM, 1:30 PM, 3:30 PM ET, Mon-Fri)
     - cron: '30 14,16,18,20 * * 1-5'
@@ -31,6 +28,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -63,8 +62,8 @@ jobs:
             [ -f "$f" ] && cp "$f" "/tmp/bot_artifacts/$f"
           done
 
-          git fetch origin ${{ github.ref_name }}
-          git reset --hard origin/${{ github.ref_name }}
+          git fetch origin main
+          git reset --hard origin/main
 
           for f in tsla_trained_multi_model.joblib trade_summary.md trade_history.csv; do
             if [ -f "/tmp/bot_artifacts/$f" ]; then
@@ -75,5 +74,5 @@ jobs:
 
           if ! git diff --staged --quiet; then
             git commit -m "Update trade summary and linear model"
-            git push origin ${{ github.ref_name }}
+            git push origin main
           fi
