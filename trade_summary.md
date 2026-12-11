@@ -1,28 +1,24 @@
 # Post-Trade Execution Summary
-- **Run Time (UTC):** `2026-12-10 19:49:55 UTC`
+- **Run Time (UTC):** `2026-12-11 10:33:16 UTC`
 - **Account Mode:** `PAPER` (`#PA3Z1TDDL`)
-- **Portfolio Equity:** `$96,421.88` | **Cash:** `$84,623.06` | **Buying Power:** `$181,044.94`
+- **Portfolio Equity:** `$96,415.96` | **Cash:** `$96,415.96` | **Buying Power:** `$192,831.92`
 
 ## 1. Actions Taken This Run
-| Action | Symbol | Qty | Price | 30m Forecast | 15m Mom | Realized P&L | Reason / Order ID |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| **SELL** | COIN | 118 | $99.99 | -0.070% | +0.095% | +0.41% | Bearish 30m forecast (-0.070%) (`b45646d6-edcd-4c9f-8374-70022892bb2c`) |
+_No trades were placed or closed on this run (no symbols met entry or exit thresholds)._
 
 ## 2. Current Open Positions After Run
-| Symbol | Qty | Avg Entry | Current Price | Market Value | Unrealized P&L |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| COIN | 118 | $99.58 | $99.99 | $11,798.82 | $+48.38 (+0.41%) |
+_No open positions currently held._
 
 ## 3. Watchlist Model Rankings
 | Rank | Symbol | Price | 30-Min Forecast | 15-Min Momentum |
 | ---: | :--- | ---: | ---: | ---: |
-| 1 | AAPL | $343.05 | +0.010% | -0.256% |
-| 2 | NVDA | $126.25 | -0.004% | -0.273% |
-| 3 | META | $647.43 | -0.022% | -0.123% |
-| 4 | MSFT | $442.75 | -0.027% | -0.368% |
-| 5 | TSLA | $346.01 | -0.033% | -0.280% |
-| 6 | GOOGL | $271.83 | -0.037% | -0.303% |
-| 7 | AMZN | $249.87 | -0.041% | -0.420% |
-| 8 | PLTR | $182.88 | -0.046% | -0.128% |
-| 9 | COIN | $99.95 | -0.070% | +0.095% |
-| 10 | AMD | $413.01 | -0.074% | -0.339% |
+| 1 | TSLA | $346.14 | +0.152% | -0.832% |
+| 2 | PLTR | $180.12 | +0.100% | -0.621% |
+| 3 | AMD | $406.57 | +0.046% | -0.211% |
+| 4 | AMZN | $250.20 | +0.037% | -0.006% |
+| 5 | NVDA | $125.37 | -0.025% | -0.457% |
+| 6 | AAPL | $341.70 | -0.068% | +0.035% |
+| 7 | META | $649.56 | -0.125% | +0.239% |
+| 8 | MSFT | $441.51 | -0.144% | -0.253% |
+| 9 | GOOGL | $271.98 | -0.150% | +0.059% |
+| 10 | COIN | $100.58 | -0.163% | -0.040% |
